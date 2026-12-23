@@ -1,6 +1,5 @@
 package org.joget.gcal;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.net.URLEncoder;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.joget.commons.util.LogUtil;
 import org.json.JSONObject;
 
@@ -22,11 +25,20 @@ public class GoogleCalendarClient {
     private static final String TAG = GoogleCalendarClient.class.getName();
     private static final String JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 
+    /** How long to wait for each reply from Google, so a stalled connection cannot hold up the process. */
+    private static final Duration RESPONSE_TIMEOUT = Duration.ofSeconds(20);
+
     private final HttpClient http;
     private final boolean debug;
+    private final Duration responseTimeout;
 
     public GoogleCalendarClient(boolean debug) {
+        this(debug, RESPONSE_TIMEOUT);
+    }
+
+    GoogleCalendarClient(boolean debug, Duration responseTimeout) {
         this.debug = debug;
+        this.responseTimeout = responseTimeout;
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
@@ -69,14 +81,21 @@ public class GoogleCalendarClient {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws GoogleApiException {
+        // Waiting on the future limits the whole reply; HttpRequest.timeout() would stop counting at the headers.
+        CompletableFuture<HttpResponse<String>> pending =
+                http.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = pending.get(responseTimeout.toMillis(), TimeUnit.MILLISECONDS);
             if (debug) {
                 LogUtil.info(TAG, "[Google Calendar Event Tool] " + request.method() + " " + request.uri() + " -> HTTP " + response.statusCode());
             }
             return response;
-        } catch (IOException e) {
-            throw new GoogleApiException("Could not reach Google (" + e.getClass().getSimpleName() + "). Check the server's outbound internet access.");
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            throw new GoogleApiException("Google did not reply within " + responseTimeout.toSeconds()
+                    + " seconds. Check the calendar before retrying, because the change may still have been made.");
+        } catch (ExecutionException e) {
+            throw new GoogleApiException("Could not reach Google (" + e.getCause().getClass().getSimpleName() + "). Check the server's outbound internet access.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new GoogleApiException("The request to Google was interrupted.");

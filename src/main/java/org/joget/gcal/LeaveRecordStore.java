@@ -27,12 +27,17 @@ final class LeaveRecordStore {
 
     static void writeEventId(String formDefId, String fieldId, String recordId, String eventId) {
         FormDataDao formDataDao = (FormDataDao) AppUtil.getApplicationContext().getBean("formDataDao");
-        FormRow row = new FormRow();
-        row.setId(recordId);
+        String tableName = tableName(formDefId);
+        // Save the loaded record, not a new row: a new row would clear the record's created and modified details.
+        FormRow row = formDataDao.load(formDefId, tableName, recordId);
+        if (row == null) {
+            row = new FormRow();
+            row.setId(recordId);
+        }
         row.setProperty(fieldId, eventId);
         FormRowSet rows = new FormRowSet();
         rows.add(row);
-        formDataDao.saveOrUpdate(formDefId, tableName(formDefId), rows);
+        formDataDao.saveOrUpdate(formDefId, tableName, rows);
     }
 
     private static String tableName(String formDefId) {
