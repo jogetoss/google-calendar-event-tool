@@ -1,7 +1,10 @@
 # Description
 
-This repository is meant to serve as a general template for how to set up new repositories in the JogetOSS organization. 
+The Google Calendar Event Tool is a process tool for Joget DX 9. When a process reaches it, it creates an all-day event in one Google Calendar, or updates the event it created earlier. It was built for leave approval: after a manager approves a leave, the calendar shows "Alex Tan on Leave" without anyone creating the event by hand.
 
+The tool talks to Google's Calendar API directly over HTTPS and signs in with a Google service account. It needs no Google libraries and does not ask each user to sign in to Google.
+
+To setup and configure this plugin, please see the [documentation](https://kb.joget.org/jw/web/userview/jdocs/docs/marketplace/google-calendar-event-tool).
 # Getting Help
 
 JogetOSS is a community-led team for open source software related to the [Joget](https://www.joget.org) no-code/low-code application platform.
